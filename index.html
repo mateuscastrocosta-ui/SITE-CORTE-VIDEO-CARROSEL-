@@ -6,30 +6,40 @@
 <title>Cortador de vídeo</title>
 <style>
   * { box-sizing: border-box; }
-  body { font-family: system-ui, sans-serif; max-width: 720px; margin: 0 auto; padding: 20px 16px 60px; background: #0f1115; color: #e8e8e8; }
+  body { font-family: system-ui, sans-serif; max-width: 760px; margin: 0 auto; padding: 20px 16px 60px; background: #0f1115; color: #e8e8e8; }
   h1 { font-size: 1.5em; margin-bottom: 4px; }
   p.sub { color: #9aa0a6; margin-top: 0; }
   .card { background: #181b21; border-radius: 12px; padding: 16px; margin: 14px 0; }
-  label { display: block; margin: 10px 0 4px; font-weight: 600; }
+  label { display: block; margin: 12px 0 4px; font-weight: 600; }
   select, input[type=number], input[type=file] { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #333; background: #0f1115; color: #eee; font-size: 1em; }
   input[type=range] { width: 100%; }
   button { padding: 12px 18px; border: 0; border-radius: 10px; background: #3b82f6; color: #fff; font-size: 1em; cursor: pointer; width: 100%; margin-top: 12px; }
   button:disabled { background: #444; cursor: default; }
   .stage { position: relative; display: inline-block; max-width: 100%; margin-top: 10px; line-height: 0; }
   .stage video { max-width: 100%; max-height: 50vh; border-radius: 8px; background: #000; }
-  .moldura { position: absolute; border: 3px solid #22c55e; background: rgba(34,197,94,.12); pointer-events: none; }
-  .preview-corte { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
-  .preview-corte canvas { max-width: 31%; max-height: 180px; border-radius: 6px; background: #000; }
+  .linha { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px dashed #facc15; pointer-events: none; }
+  .moldura { position: absolute; border: 3px solid #22c55e; background: rgba(34,197,94,.10); pointer-events: none; }
+  .paginas { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .pag { background: #0f1115; border: 2px solid #333; border-radius: 10px; padding: 6px; text-align: center; font-size: .85em; width: calc(20% - 7px); min-width: 110px; }
+  .pag.sel { border-color: #22c55e; }
+  .pag canvas { width: 100%; border-radius: 6px; background: #000; display: block; margin-bottom: 4px; }
+  .pag label { display: flex; gap: 6px; align-items: center; justify-content: center; margin: 0; font-weight: 500; cursor: pointer; }
+  .pag input { width: auto; }
+  .bar-topo { display: flex; justify-content: space-between; align-items: baseline; }
+  .bar-nome { font-weight: 700; color: #22c55e; }
+  .bar-rotulos { display: flex; justify-content: space-between; font-size: .8em; color: #9aa0a6; margin-top: 2px; }
   progress { width: 100%; height: 14px; }
   a.dl { display: block; margin-top: 10px; padding: 12px 16px; background: #22c55e; color: #fff; border-radius: 10px; text-decoration: none; text-align: center; font-weight: 600; }
-  #info, #status { color: #9aa0a6; font-size: .92em; }
+  #info, #status, #aviso, #estimativa { color: #9aa0a6; font-size: .92em; }
+  #aviso { color: #fbbf24; }
   .row { display: flex; gap: 10px; }
   .row > * { flex: 1; }
+  .mini { background: #2a2f39; width: auto; padding: 6px 12px; margin: 6px 6px 0 0; font-size: .85em; }
 </style>
 </head>
 <body>
 <h1>Cortador de vídeo</h1>
-<p class="sub">Corte espacial: divide o vídeo em até 10 partes lado a lado. Tudo roda no seu aparelho, nada é enviado.</p>
+<p class="sub">Corte espacial em páginas de 1080 px, no estilo carrossel panorâmico. Tudo roda no seu aparelho, nada é enviado.</p>
 
 <div class="card">
   <label for="arquivo">1. Escolha o vídeo</label>
@@ -37,45 +47,50 @@
   <p id="info"></p>
   <div class="stage" id="stage" hidden>
     <video id="prev" controls muted playsinline></video>
+    <div id="linhas"></div>
     <div class="moldura" id="moldura"></div>
   </div>
 </div>
 
 <div class="card">
-  <label for="modo">2. Como cortar</label>
+  <label for="n">2. Quantas páginas? <span id="nTxt">3</span></label>
+  <input type="range" id="n" min="1" max="10" value="3" step="1">
+
+  <label for="modo">3. Proporção de cada página</label>
   <select id="modo">
-    <option value="partes">Dividir em partes iguais (lado a lado)</option>
-    <option value="partes-v">Dividir em partes iguais (empilhadas, cima para baixo)</option>
-    <option value="3:4">Recortar proporção 3:4</option>
-    <option value="1:1">Recortar proporção 1:1 (quadrado)</option>
-    <option value="16:9">Recortar proporção 16:9</option>
-    <option value="9:16">Recortar proporção 9:16 (vertical)</option>
-    <option value="4:5">Recortar proporção 4:5</option>
-    <option value="custom">Personalizado (largura x altura em pixels)</option>
+    <option value="3:4">3:4 (1080 x 1440)</option>
+    <option value="1:1">1:1 (1080 x 1080)</option>
+    <option value="4:5">4:5 (1080 x 1350)</option>
+    <option value="9:16">9:16 (1080 x 1920)</option>
+    <option value="16:9">16:9 (1080 x 608)</option>
+    <option value="original">Altura original do vídeo</option>
   </select>
-
-  <div id="boxPartes">
-    <label for="n">Quantidade de partes (de 2 a 10): <span id="nTxt">2</span></label>
-    <input type="range" id="n" min="2" max="10" value="2" step="1">
-  </div>
-
-  <div id="boxCustom" hidden>
-    <div class="row">
-      <div><label for="cw">Largura (px)</label><input type="number" id="cw" value="1080" min="2"></div>
-      <div><label for="ch">Altura (px)</label><input type="number" id="ch" value="1440" min="2"></div>
-    </div>
-  </div>
+  <p id="aviso"></p>
 
   <div id="boxPos" hidden>
-    <label for="pos">Posição do recorte: <span id="posTxt">centro</span></label>
+    <label for="pos">Posição vertical do recorte: <span id="posTxt">centro</span></label>
     <input type="range" id="pos" min="0" max="100" value="50">
   </div>
 
-  <label for="mbps">Qualidade (Mbps) – quanto maior, melhor e mais pesado</label>
-  <input type="number" id="mbps" value="40" min="4" max="150">
+  <label>4. Quais páginas baixar?</label>
+  <button class="mini" id="todas" type="button">Todas</button>
+  <button class="mini" id="nenhuma" type="button">Nenhuma</button>
+  <div class="paginas" id="paginas"></div>
+</div>
 
-  <div class="preview-corte" id="prevCorte"></div>
-  <button id="go" disabled>3. Cortar vídeo</button>
+<div class="card">
+  <div class="bar-topo">
+    <label for="qual" style="margin:0">5. Qualidade</label>
+    <span class="bar-nome" id="qualNome">Alta</span>
+  </div>
+  <input type="range" id="qual" min="0" max="100" value="0" step="1">
+  <div class="bar-rotulos"><span>Menor arquivo</span><span>Máxima qualidade</span></div>
+
+  <label for="mbps">Ou digite a taxa em Mbps</label>
+  <input type="number" id="mbps" min="2" max="200" step="1">
+  <p id="estimativa"></p>
+
+  <button id="go" disabled>Cortar e gerar vídeos</button>
   <progress id="prog" value="0" max="1" hidden></progress>
   <p id="status"></p>
   <div id="saida"></div>
@@ -85,74 +100,135 @@
 const $ = id => document.getElementById(id);
 const prev = $('prev'), stage = $('stage'), moldura = $('moldura'), go = $('go');
 const info = $('info'), status = $('status'), prog = $('prog'), saida = $('saida');
-let urlOrigem = null, nomeBase = 'video', W = 0, H = 0;
+const PAGINA = 1080;
+let urlOrigem = null, nomeBase = 'video', W = 0, H = 0, dur = 0;
+let marcadas = new Set();
+let bloqueioQual = false;
 
 function par(x) { return Math.max(2, Math.floor(x / 2) * 2); }
 
-// Calcula a lista de recortes [{x,y,w,h,nome}] conforme o modo escolhido
-function calcularRecortes() {
+// ---------- Qualidade: barra x Mbps ----------
+// A barra vai de 0 (esquerda, menor arquivo) a 100 (direita, máxima qualidade).
+// A escala é logarítmica: 6 Mbps na esquerda até 120 Mbps na direita.
+const Q_MIN = 6, Q_MAX = 120;
+function barraParaMbps(v) { return Math.round(Q_MIN * Math.pow(Q_MAX / Q_MIN, v / 100)); }
+function mbpsParaBarra(m) { return Math.round(100 * Math.log(Math.max(Q_MIN, Math.min(Q_MAX, m)) / Q_MIN) / Math.log(Q_MAX / Q_MIN)); }
+function nomeQualidade(v) { return v >= 90 ? 'Máxima' : v >= 60 ? 'Muito alta' : v >= 30 ? 'Alta' : 'Menor arquivo'; }
+
+function atualizarEstimativa() {
+  const m = Number($('mbps').value);
+  const qtd = marcadas.size || 0;
+  if (!dur || !qtd) { $('estimativa').textContent = ''; return; }
+  const mb = m * dur / 8;
+  $('estimativa').textContent = `Estimativa: cerca de ${mb.toFixed(0)} MB por página, ${(mb * qtd).toFixed(0)} MB no total.`;
+}
+$('qual').addEventListener('input', () => {
+  if (bloqueioQual) return;
+  const v = Number($('qual').value);
+  $('mbps').value = barraParaMbps(v);
+  $('qualNome').textContent = nomeQualidade(v);
+  atualizarEstimativa();
+});
+$('mbps').addEventListener('input', () => {
+  const m = Number($('mbps').value);
+  if (!m) return;
+  const v = mbpsParaBarra(m);
+  bloqueioQual = true; $('qual').value = v; bloqueioQual = false;
+  $('qualNome').textContent = nomeQualidade(v);
+  atualizarEstimativa();
+});
+
+// ---------- Geometria das páginas ----------
+function alturaPagina() {
   const modo = $('modo').value;
-  const p = Number($('pos').value) / 100;
-  const n = Number($('n').value);
-
-  if (modo === 'partes') {
-    const w = par(W / n);
-    return Array.from({ length: n }, (_, i) => ({
-      x: Math.min(W - w, Math.round(i * W / n / 2) * 2), y: 0, w, h: par(H), nome: 'parte' + (i + 1)
-    }));
-  }
-  if (modo === 'partes-v') {
-    const h = par(H / n);
-    return Array.from({ length: n }, (_, i) => ({
-      x: 0, y: Math.min(H - h, Math.round(i * H / n / 2) * 2), w: par(W), h, nome: 'parte' + (i + 1)
-    }));
-  }
-
-  let alvoW, alvoH;
-  if (modo === 'custom') {
-    alvoW = Number($('cw').value); alvoH = Number($('ch').value);
-  } else {
-    const [a, b] = modo.split(':').map(Number);
-    alvoW = a; alvoH = b;
-  }
-  const razao = alvoW / alvoH;
-  let w, h;
-  if (modo === 'custom') {
-    w = Math.min(par(alvoW), par(W)); h = Math.min(par(alvoH), par(H));
-  } else if (W / H > razao) { h = par(H); w = par(H * razao); }
-  else { w = par(W); h = par(W / razao); }
-
-  const sobraX = W - w, sobraY = H - h;
-  return [{ x: sobraX > 0 ? Math.round(sobraX * p / 2) * 2 : 0, y: sobraY > 0 ? Math.round(sobraY * p / 2) * 2 : 0, w, h, nome: modo.replace(':', 'x') }];
+  if (modo === 'original') return par(H);
+  const [a, b] = modo.split(':').map(Number);
+  return par(PAGINA * b / a);
 }
 
-function atualizarPrevia() {
-  if (!W) return;
-  const modo = $('modo').value;
-  const emPartes = modo === 'partes' || modo === 'partes-v';
-  $('boxPartes').hidden = !emPartes;
-  $('boxCustom').hidden = modo !== 'custom';
-  $('boxPos').hidden = emPartes;
-  $('nTxt').textContent = $('n').value;
-  const p = Number($('pos').value);
-  $('posTxt').textContent = p === 50 ? 'centro' : p + '%';
+// Retorna a lista de páginas [{i, x, y, w, h}] sempre com 1080 px de largura.
+function calcularPaginas() {
+  const n = Number($('n').value);
+  const h = Math.min(alturaPagina(), par(H));
+  const p = Number($('pos').value) / 100;
+  const y = Math.round((H - h) * p / 2) * 2;
+  const larguraTotal = n * PAGINA;
+  const xInicio = Math.floor(Math.max(0, W - larguraTotal) / 2); // sobra cortada igualmente das pontas
+  const lista = [];
+  for (let i = 0; i < n; i++) lista.push({ i: i + 1, x: xInicio + i * PAGINA, y, w: PAGINA, h });
+  return lista;
+}
 
-  const rec = calcularRecortes();
-  const esc = prev.clientWidth / W;
-  const caixa = emPartes ? null : rec[0];
-  moldura.style.display = caixa ? 'block' : 'none';
-  if (caixa) {
-    moldura.style.left = caixa.x * esc + 'px'; moldura.style.top = caixa.y * esc + 'px';
-    moldura.style.width = caixa.w * esc + 'px'; moldura.style.height = caixa.h * esc + 'px';
-  }
-  const pc = $('prevCorte'); pc.innerHTML = '';
-  rec.forEach(r => {
+function atualizarAviso(pgs) {
+  const n = Number($('n').value);
+  const aviso = $('aviso');
+  const hDesejada = alturaPagina();
+  const msgs = [];
+  if (W < n * PAGINA) msgs.push(`Atenção: o vídeo tem ${W} px de largura e ${n} páginas pedem ${n * PAGINA} px. Escolha menos páginas.`);
+  else if (W > n * PAGINA) msgs.push(`O vídeo é ${W - n * PAGINA} px mais largo que o necessário. A sobra é cortada igualmente das duas pontas.`);
+  if (H < hDesejada) msgs.push(`A altura do vídeo (${H} px) é menor que a da proporção (${hDesejada} px). As páginas sairão com ${par(H)} px de altura.`);
+  aviso.textContent = msgs.join(' ');
+  return W >= n * PAGINA;
+}
+
+// ---------- Interface ----------
+function montarPaginas(pgs) {
+  const box = $('paginas'); box.innerHTML = '';
+  pgs.forEach(r => {
+    const d = document.createElement('div');
+    d.className = 'pag' + (marcadas.has(r.i) ? ' sel' : '');
     const c = document.createElement('canvas');
     c.width = r.w; c.height = r.h;
     c.getContext('2d').drawImage(prev, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
-    pc.appendChild(c);
+    const l = document.createElement('label');
+    const cb = document.createElement('input');
+    cb.type = 'checkbox'; cb.checked = marcadas.has(r.i);
+    cb.addEventListener('change', () => {
+      if (cb.checked) marcadas.add(r.i); else marcadas.delete(r.i);
+      d.classList.toggle('sel', cb.checked);
+      atualizarEstimativa();
+    });
+    l.appendChild(cb); l.appendChild(document.createTextNode(` Página ${r.i}`));
+    d.appendChild(c); d.appendChild(l); box.appendChild(d);
   });
-  info.textContent = `Original: ${W} x ${H}. Resultado: ${rec.length} vídeo(s) de ${rec[0].w} x ${rec[0].h}`;
+}
+
+function desenharGuias(pgs) {
+  const esc = prev.clientWidth / W;
+  const linhas = $('linhas'); linhas.innerHTML = '';
+  pgs.forEach(r => {
+    const l = document.createElement('div');
+    l.className = 'linha';
+    l.style.left = (r.x * esc) + 'px';
+    linhas.appendChild(l);
+  });
+  const ultima = pgs[pgs.length - 1];
+  const l = document.createElement('div');
+  l.className = 'linha'; l.style.left = ((ultima.x + ultima.w) * esc) + 'px';
+  linhas.appendChild(l);
+  const r0 = pgs[0];
+  moldura.style.left = (r0.x * esc) + 'px';
+  moldura.style.top = (r0.y * esc) + 'px';
+  moldura.style.width = (pgs.length * PAGINA * esc) + 'px';
+  moldura.style.height = (r0.h * esc) + 'px';
+}
+
+let ultimoN = 0;
+function atualizarTudo() {
+  if (!W) return;
+  const n = Number($('n').value);
+  $('nTxt').textContent = n;
+  if (n !== ultimoN) { marcadas = new Set(Array.from({ length: n }, (_, i) => i + 1)); ultimoN = n; }
+  const p = Number($('pos').value);
+  $('posTxt').textContent = p === 50 ? 'centro' : p + '%';
+  const pgs = calcularPaginas();
+  const ok = atualizarAviso(pgs);
+  $('boxPos').hidden = H <= pgs[0].h;
+  desenharGuias(pgs);
+  montarPaginas(pgs);
+  info.textContent = `Original: ${W} x ${H}. Resultado: ${n} página(s) de ${pgs[0].w} x ${pgs[0].h}.`;
+  go.disabled = !ok;
+  atualizarEstimativa();
 }
 
 $('arquivo').addEventListener('change', e => {
@@ -162,17 +238,26 @@ $('arquivo').addEventListener('change', e => {
   if (urlOrigem) URL.revokeObjectURL(urlOrigem);
   urlOrigem = URL.createObjectURL(f);
   prev.src = urlOrigem;
-  saida.innerHTML = '';
+  saida.innerHTML = ''; ultimoN = 0;
   prev.onloadedmetadata = () => {
-    W = prev.videoWidth; H = prev.videoHeight;
-    stage.hidden = false; go.disabled = false;
-    prev.currentTime = Math.min(1, prev.duration / 2);
+    W = prev.videoWidth; H = prev.videoHeight; dur = prev.duration;
+    stage.hidden = false;
+    // sugere o número de páginas que cabe no vídeo
+    const cabem = Math.max(1, Math.min(10, Math.floor(W / PAGINA)));
+    $('n').value = cabem;
+    prev.currentTime = Math.min(1, dur / 2);
   };
-  prev.onseeked = atualizarPrevia;
+  prev.onseeked = atualizarTudo;
 });
-['modo', 'pos', 'n', 'cw', 'ch'].forEach(id => $(id).addEventListener('input', atualizarPrevia));
-window.addEventListener('resize', atualizarPrevia);
+['n', 'modo', 'pos'].forEach(id => $(id).addEventListener('input', atualizarTudo));
+$('todas').addEventListener('click', () => { marcadas = new Set(Array.from({ length: Number($('n').value) }, (_, i) => i + 1)); atualizarTudo(); });
+$('nenhuma').addEventListener('click', () => { marcadas = new Set(); atualizarTudo(); });
+window.addEventListener('resize', atualizarTudo);
 
+// valor inicial da qualidade: barra totalmente à esquerda
+$('qual').value = 0; $('mbps').value = barraParaMbps(0); $('qualNome').textContent = nomeQualidade(0);
+
+// ---------- Gravação ----------
 function escolherFormato() {
   const opcoes = [
     'video/mp4;codecs=avc1.640033', 'video/mp4;codecs=avc1', 'video/mp4',
@@ -181,7 +266,7 @@ function escolherFormato() {
   return opcoes.find(t => MediaRecorder.isTypeSupported(t)) || '';
 }
 
-async function gravarParte(r, bitrate, progBase, progPeso) {
+async function gravarPagina(r, bitrate, progBase, progPeso) {
   const canvas = document.createElement('canvas');
   canvas.width = r.w; canvas.height = r.h;
   const ctx = canvas.getContext('2d', { alpha: false });
@@ -227,20 +312,22 @@ async function gravarParte(r, bitrate, progBase, progPeso) {
   const a = document.createElement('a');
   a.className = 'dl';
   a.href = URL.createObjectURL(blob);
-  a.download = `${nomeBase}_${r.nome}.${ext}`;
-  a.textContent = `Baixar ${r.nome} (${r.w} x ${r.h}, ${(blob.size / 1048576).toFixed(1)} MB)`;
+  a.download = `${nomeBase}_pagina${r.i}.${ext}`;
+  a.textContent = `Baixar página ${r.i} (${r.w} x ${r.h}, ${(blob.size / 1048576).toFixed(1)} MB)`;
   saida.appendChild(a);
 }
 
 go.addEventListener('click', async () => {
+  const escolhidas = calcularPaginas().filter(r => marcadas.has(r.i));
+  if (!escolhidas.length) { status.textContent = 'Marque pelo menos uma página.'; return; }
   go.disabled = true; saida.innerHTML = '';
   prog.hidden = false; prog.value = 0;
   const bitrate = Number($('mbps').value) * 1000000;
-  const rec = calcularRecortes();
   try {
-    for (let i = 0; i < rec.length; i++) {
-      status.textContent = `Gravando parte ${i + 1} de ${rec.length} (${rec[i].nome})... mantenha esta aba aberta.`;
-      await gravarParte(rec[i], bitrate, i / rec.length, 1 / rec.length);
+    for (let k = 0; k < escolhidas.length; k++) {
+      const r = escolhidas[k];
+      status.textContent = `Gravando página ${r.i} (${k + 1} de ${escolhidas.length})... mantenha esta aba aberta.`;
+      await gravarPagina(r, bitrate, k / escolhidas.length, 1 / escolhidas.length);
     }
     status.textContent = 'Pronto! Baixe os arquivos acima.';
   } catch (err) {
