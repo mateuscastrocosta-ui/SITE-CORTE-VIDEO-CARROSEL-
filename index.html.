@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cortador de vídeo</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, sans-serif; max-width: 720px; margin: 0 auto; padding: 20px 16px 60px; background: #0f1115; color: #e8e8e8; }
+  h1 { font-size: 1.5em; margin-bottom: 4px; }
+  p.sub { color: #9aa0a6; margin-top: 0; }
+  .card { background: #181b21; border-radius: 12px; padding: 16px; margin: 14px 0; }
+  label { display: block; margin: 10px 0 4px; font-weight: 600; }
+  select, input[type=number], input[type=file] { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #333; background: #0f1115; color: #eee; font-size: 1em; }
+  input[type=range] { width: 100%; }
+  button { padding: 12px 18px; border: 0; border-radius: 10px; background: #3b82f6; color: #fff; font-size: 1em; cursor: pointer; width: 100%; margin-top: 12px; }
+  button:disabled { background: #444; cursor: default; }
+  .stage { position: relative; display: inline-block; max-width: 100%; margin-top: 10px; line-height: 0; }
+  .stage video { max-width: 100%; max-height: 50vh; border-radius: 8px; background: #000; }
+  .moldura { position: absolute; border: 3px solid #22c55e; background: rgba(34,197,94,.12); pointer-events: none; }
+  .preview-corte { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .preview-corte canvas { max-width: 31%; max-height: 180px; border-radius: 6px; background: #000; }
+  progress { width: 100%; height: 14px; }
+  a.dl { display: block; margin-top: 10px; padding: 12px 16px; background: #22c55e; color: #fff; border-radius: 10px; text-decoration: none; text-align: center; font-weight: 600; }
+  #info, #status { color: #9aa0a6; font-size: .92em; }
+  .row { display: flex; gap: 10px; }
+  .row > * { flex: 1; }
+</style>
+</head>
+<body>
+<h1>Cortador de vídeo</h1>
+<p class="sub">Corte espacial: divide o vídeo em até 10 partes lado a lado. Tudo roda no seu aparelho, nada é enviado.</p>
+
+<div class="card">
+  <label for="arquivo">1. Escolha o vídeo</label>
+  <input type="file" id="arquivo" accept="video/*">
+  <p id="info"></p>
+  <div class="stage" id="stage" hidden>
+    <video id="prev" controls muted playsinline></video>
+    <div class="moldura" id="moldura"></div>
+  </div>
+</div>
+
+<div class="card">
+  <label for="modo">2. Como cortar</label>
+  <select id="modo">
+    <option value="partes">Dividir em partes iguais (lado a lado)</option>
+    <option value="partes-v">Dividir em partes iguais (empilhadas, cima para baixo)</option>
+    <option value="3:4">Recortar proporção 3:4</option>
+    <option value="1:1">Recortar proporção 1:1 (quadrado)</option>
+    <option value="16:9">Recortar proporção 16:9</option>
+    <option value="9:16">Recortar proporção 9:16 (vertical)</option>
+    <option value="4:5">Recortar proporção 4:5</option>
+    <option value="custom">Personalizado (largura x altura em pixels)</option>
+  </select>
+
+  <div id="boxPartes">
+    <label for="n">Quantidade de partes (de 2 a 10): <span id="nTxt">2</span></label>
+    <input type="range" id="n" min="2" max="10" value="2" step="1">
+  </div>
+
+  <div id="boxCustom" hidden>
+    <div class="row">
+      <div><label for="cw">Largura (px)</label><input type="number" id="cw" value="1080" min="2"></div>
+      <div><label for="ch">Altura (px)</label><input type="number" id="ch" value="1440" min="2"></div>
+    </div>
+  </div>
+
+  <div id="boxPos" hidden>
+    <label for="pos">Posição do recorte: <span id="posTxt">centro</span></label>
+    <input type="range" id="pos" min="0" max="100" value="50">
+  </div>
+
+  <label for="mbps">Qualidade (Mbps) – quanto maior, melhor e mais pesado</label>
+  <input type="number" id="mbps" value="40" min="4" max="150">
+
+  <div class="preview-corte" id="prevCorte"></div>
+  <button id="go" disabled>3. Cortar vídeo</button>
+  <progress id="prog" value="0" max="1" hidden></progress>
+  <p id="status"></p>
+  <div id="saida"></div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const prev = $('prev'), stage = $('stage'), moldura = $('moldura'), go = $('go');
+const info = $('info'), status = $('status'), prog = $('prog'), saida = $('saida');
+let urlOrigem = null, nomeBase = 'video', W = 0, H = 0;
+
+function par(x) { return Math.max(2, Math.floor(x / 2) * 2); }
+
+// Calcula a lista de recortes [{x,y,w,h,nome}] conforme o modo escolhido
+function calcularRecortes() {
+  const modo = $('modo').value;
+  const p = Number($('pos').value) / 100;
+  const n = Number($('n').value);
+
+  if (modo === 'partes') {
+    const w = par(W / n);
+    return Array.from({ length: n }, (_, i) => ({
+      x: Math.min(W - w, Math.round(i * W / n / 2) * 2), y: 0, w, h: par(H), nome: 'parte' + (i + 1)
+    }));
+  }
+  if (modo === 'partes-v') {
+    const h = par(H / n);
+    return Array.from({ length: n }, (_, i) => ({
+      x: 0, y: Math.min(H - h, Math.round(i * H / n / 2) * 2), w: par(W), h, nome: 'parte' + (i + 1)
+    }));
+  }
+
+  let alvoW, alvoH;
+  if (modo === 'custom') {
+    alvoW = Number($('cw').value); alvoH = Number($('ch').value);
+  } else {
+    const [a, b] = modo.split(':').map(Number);
+    alvoW = a; alvoH = b;
+  }
+  const razao = alvoW / alvoH;
+  let w, h;
+  if (modo === 'custom') {
+    w = Math.min(par(alvoW), par(W)); h = Math.min(par(alvoH), par(H));
+  } else if (W / H > razao) { h = par(H); w = par(H * razao); }
+  else { w = par(W); h = par(W / razao); }
+
+  const sobraX = W - w, sobraY = H - h;
+  return [{ x: sobraX > 0 ? Math.round(sobraX * p / 2) * 2 : 0, y: sobraY > 0 ? Math.round(sobraY * p / 2) * 2 : 0, w, h, nome: modo.replace(':', 'x') }];
+}
+
+function atualizarPrevia() {
+  if (!W) return;
+  const modo = $('modo').value;
+  const emPartes = modo === 'partes' || modo === 'partes-v';
+  $('boxPartes').hidden = !emPartes;
+  $('boxCustom').hidden = modo !== 'custom';
+  $('boxPos').hidden = emPartes;
+  $('nTxt').textContent = $('n').value;
+  const p = Number($('pos').value);
+  $('posTxt').textContent = p === 50 ? 'centro' : p + '%';
+
+  const rec = calcularRecortes();
+  const esc = prev.clientWidth / W;
+  const caixa = emPartes ? null : rec[0];
+  moldura.style.display = caixa ? 'block' : 'none';
+  if (caixa) {
+    moldura.style.left = caixa.x * esc + 'px'; moldura.style.top = caixa.y * esc + 'px';
+    moldura.style.width = caixa.w * esc + 'px'; moldura.style.height = caixa.h * esc + 'px';
+  }
+  const pc = $('prevCorte'); pc.innerHTML = '';
+  rec.forEach(r => {
+    const c = document.createElement('canvas');
+    c.width = r.w; c.height = r.h;
+    c.getContext('2d').drawImage(prev, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
+    pc.appendChild(c);
+  });
+  info.textContent = `Original: ${W} x ${H}. Resultado: ${rec.length} vídeo(s) de ${rec[0].w} x ${rec[0].h}`;
+}
+
+$('arquivo').addEventListener('change', e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  nomeBase = f.name.replace(/\.[^.]+$/, '');
+  if (urlOrigem) URL.revokeObjectURL(urlOrigem);
+  urlOrigem = URL.createObjectURL(f);
+  prev.src = urlOrigem;
+  saida.innerHTML = '';
+  prev.onloadedmetadata = () => {
+    W = prev.videoWidth; H = prev.videoHeight;
+    stage.hidden = false; go.disabled = false;
+    prev.currentTime = Math.min(1, prev.duration / 2);
+  };
+  prev.onseeked = atualizarPrevia;
+});
+['modo', 'pos', 'n', 'cw', 'ch'].forEach(id => $(id).addEventListener('input', atualizarPrevia));
+window.addEventListener('resize', atualizarPrevia);
+
+function escolherFormato() {
+  const opcoes = [
+    'video/mp4;codecs=avc1.640033', 'video/mp4;codecs=avc1', 'video/mp4',
+    'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'
+  ];
+  return opcoes.find(t => MediaRecorder.isTypeSupported(t)) || '';
+}
+
+async function gravarParte(r, bitrate, progBase, progPeso) {
+  const canvas = document.createElement('canvas');
+  canvas.width = r.w; canvas.height = r.h;
+  const ctx = canvas.getContext('2d', { alpha: false });
+  ctx.imageSmoothingEnabled = false;
+  const stream = canvas.captureStream(60);
+
+  try {
+    const vs = prev.captureStream ? prev.captureStream() : prev.mozCaptureStream();
+    vs.getAudioTracks().forEach(t => stream.addTrack(t));
+  } catch (e) {}
+
+  const mime = escolherFormato();
+  const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: bitrate, audioBitsPerSecond: 256000 });
+  const pedacos = [];
+  rec.ondataavailable = ev => { if (ev.data.size) pedacos.push(ev.data); };
+  const terminou = new Promise(res => rec.onstop = res);
+
+  prev.muted = false; prev.volume = 0.0001;
+  prev.currentTime = 0;
+  await new Promise(res => { prev.onseeked = res; });
+  prev.onseeked = null;
+  rec.start(1000);
+  await prev.play();
+
+  let ativo = true;
+  const desenhar = () => {
+    if (!ativo) return;
+    ctx.drawImage(prev, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
+    prog.value = progBase + (prev.currentTime / prev.duration) * progPeso;
+    if (prev.requestVideoFrameCallback) prev.requestVideoFrameCallback(desenhar);
+    else requestAnimationFrame(desenhar);
+  };
+  desenhar();
+
+  await new Promise(res => { prev.onended = res; });
+  ativo = false;
+  await new Promise(res => setTimeout(res, 300));
+  rec.stop();
+  await terminou;
+
+  const ext = mime.includes('mp4') ? 'mp4' : 'webm';
+  const blob = new Blob(pedacos, { type: mime || 'video/webm' });
+  const a = document.createElement('a');
+  a.className = 'dl';
+  a.href = URL.createObjectURL(blob);
+  a.download = `${nomeBase}_${r.nome}.${ext}`;
+  a.textContent = `Baixar ${r.nome} (${r.w} x ${r.h}, ${(blob.size / 1048576).toFixed(1)} MB)`;
+  saida.appendChild(a);
+}
+
+go.addEventListener('click', async () => {
+  go.disabled = true; saida.innerHTML = '';
+  prog.hidden = false; prog.value = 0;
+  const bitrate = Number($('mbps').value) * 1000000;
+  const rec = calcularRecortes();
+  try {
+    for (let i = 0; i < rec.length; i++) {
+      status.textContent = `Gravando parte ${i + 1} de ${rec.length} (${rec[i].nome})... mantenha esta aba aberta.`;
+      await gravarParte(rec[i], bitrate, i / rec.length, 1 / rec.length);
+    }
+    status.textContent = 'Pronto! Baixe os arquivos acima.';
+  } catch (err) {
+    status.textContent = 'Deu erro: ' + err.message;
+  }
+  prev.muted = true; prog.hidden = true; go.disabled = false;
+});
+</script>
+</body>
+</html>
