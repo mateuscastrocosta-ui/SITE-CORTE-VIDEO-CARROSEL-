@@ -1,49 +1,154 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-tema="escuro">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Split Video</title>
 <style>
-  * { box-sizing: border-box; }
-  body { font-family: system-ui, sans-serif; max-width: 760px; margin: 0 auto; padding: 20px 16px 60px; background: #0f1115; color: #e8e8e8; }
-  h1 { font-size: 1.5em; margin-bottom: 4px; }
-  p.sub { color: #9aa0a6; margin-top: 0; }
-  .card { background: #181b21; border-radius: 12px; padding: 16px; margin: 14px 0; }
-  label { display: block; margin: 12px 0 4px; font-weight: 600; }
-  select, input[type=number], input[type=file] { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #333; background: #0f1115; color: #eee; font-size: 1em; }
-  input[type=range] { width: 100%; }
-  button { padding: 12px 18px; border: 0; border-radius: 10px; background: #3b82f6; color: #fff; font-size: 1em; cursor: pointer; width: 100%; margin-top: 12px; }
-  button:disabled { background: #444; cursor: default; }
-  button.ocupado:disabled { background: #2563eb; }
-  .mini { background: #2a2f39; width: auto; padding: 6px 12px; margin: 6px 6px 0 0; font-size: .85em; }
-  .spin { display: inline-block; width: 14px; height: 14px; border: 2px solid #fff; border-top-color: transparent; border-radius: 50%; animation: gira .8s linear infinite; margin-right: 8px; vertical-align: -2px; }
+  :root {
+    --fundo: #0b0d12;
+    --fundo2: #141824;
+    --vidro: rgba(30, 35, 48, 0.72);
+    --vidro-borda: rgba(255, 255, 255, 0.10);
+    --brilho: rgba(255, 255, 255, 0.08);
+    --texto: #f2f3f5;
+    --texto2: #9aa0ad;
+    --campo: rgba(255, 255, 255, 0.06);
+    --campo-borda: rgba(255, 255, 255, 0.12);
+    --azul: #0a84ff;
+    --azul2: #0066d6;
+    --verde: #30d158;
+    --amarelo: #ffd60a;
+    --sombra: 0 8px 30px rgba(0, 0, 0, 0.35);
+  }
+  html[data-tema="claro"] {
+    --fundo: #f2f2f7;
+    --fundo2: #e6e8f0;
+    --vidro: rgba(255, 255, 255, 0.78);
+    --vidro-borda: rgba(255, 255, 255, 0.9);
+    --brilho: rgba(255, 255, 255, 0.9);
+    --texto: #1c1c1e;
+    --texto2: #6c6c70;
+    --campo: rgba(120, 120, 128, 0.12);
+    --campo-borda: rgba(60, 60, 67, 0.18);
+    --azul: #007aff;
+    --azul2: #0062cc;
+    --verde: #34c759;
+    --amarelo: #ff9f0a;
+    --sombra: 0 8px 30px rgba(60, 60, 90, 0.14);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html { background: var(--fundo); }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Segoe UI', Roboto, system-ui, sans-serif;
+    max-width: 760px; margin: 0 auto; min-height: 100vh;
+    padding: max(20px, env(safe-area-inset-top)) 16px 70px;
+    color: var(--texto);
+    background: radial-gradient(900px 500px at 15% -10%, rgba(10,132,255,.20), transparent 60%),
+                radial-gradient(800px 500px at 100% 0%, rgba(191,90,242,.14), transparent 55%),
+                var(--fundo);
+    background-attachment: fixed;
+    transition: background-color .3s ease, color .3s ease;
+    -webkit-font-smoothing: antialiased;
+  }
+  .topo { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 6px; }
+  h1 { font-size: 2em; font-weight: 700; letter-spacing: -0.02em; margin: 4px 0 2px; }
+  p.sub { color: var(--texto2); margin: 0 0 8px; font-size: 1.02em; }
+  #tema {
+    width: 44px; height: 44px; padding: 0; margin: 0; border-radius: 50%; flex: none;
+    display: flex; align-items: center; justify-content: center; font-size: 1.25em;
+    background: var(--vidro); border: 1px solid var(--vidro-borda); color: var(--texto);
+    box-shadow: var(--sombra), inset 0 1px 0 var(--brilho);
+    -webkit-backdrop-filter: blur(14px) saturate(160%); backdrop-filter: blur(14px) saturate(160%);
+  }
+  .card {
+    background: var(--vidro); border: 1px solid var(--vidro-borda); border-radius: 22px;
+    padding: 18px; margin: 14px 0;
+    box-shadow: var(--sombra), inset 0 1px 0 var(--brilho);
+    -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%);
+    animation: entra .5s ease both;
+  }
+  .card:nth-of-type(2) { animation-delay: .06s; }
+  .card:nth-of-type(3) { animation-delay: .12s; }
+  @keyframes entra { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  /* Durante a gravação, desliga o desfoque para o aparelho ficar com mais folga */
+  body.gravando .card, body.gravando #tema { -webkit-backdrop-filter: none; backdrop-filter: none; animation: none; }
+
+  label { display: block; margin: 14px 0 6px; font-weight: 600; font-size: .98em; }
+  select, input[type=number], input[type=file] {
+    width: 100%; padding: 12px 14px; border-radius: 14px; font-size: 1em; color: var(--texto);
+    background: var(--campo); border: 1px solid var(--campo-borda); outline: none;
+    transition: border-color .2s ease, box-shadow .2s ease;
+  }
+  select:focus, input[type=number]:focus { border-color: var(--azul); box-shadow: 0 0 0 4px rgba(10,132,255,.20); }
+  input[type=file]::file-selector-button {
+    margin-right: 12px; padding: 8px 14px; border: 0; border-radius: 999px; font-weight: 600;
+    background: var(--azul); color: #fff; cursor: pointer;
+  }
+  input[type=range] { width: 100%; accent-color: var(--azul); height: 28px; }
+
+  button {
+    padding: 14px 18px; border: 0; border-radius: 16px; font-size: 1.02em; font-weight: 600; cursor: pointer;
+    width: 100%; margin-top: 14px; color: #fff;
+    background: linear-gradient(180deg, var(--azul), var(--azul2));
+    box-shadow: 0 6px 18px rgba(10,132,255,.35), inset 0 1px 0 rgba(255,255,255,.25);
+    transition: transform .15s ease, box-shadow .15s ease, filter .15s ease;
+  }
+  button:active:not(:disabled) { transform: scale(.97); filter: brightness(.95); }
+  button:disabled { background: var(--campo); color: var(--texto2); box-shadow: none; cursor: default; }
+  button.ocupado:disabled { background: linear-gradient(180deg, var(--azul), var(--azul2)); color: #fff; box-shadow: 0 6px 18px rgba(10,132,255,.35); }
+  .mini {
+    width: auto; padding: 9px 16px; margin: 8px 8px 0 0; font-size: .9em; border-radius: 999px;
+    background: var(--campo); color: var(--texto); border: 1px solid var(--campo-borda); box-shadow: none;
+  }
+  .spin { display: inline-block; width: 15px; height: 15px; border: 2.5px solid #fff; border-top-color: transparent; border-radius: 50%; animation: gira .8s linear infinite; margin-right: 8px; vertical-align: -2px; }
   @keyframes gira { to { transform: rotate(360deg); } }
-  #enquadro { width: 100%; border-radius: 8px; background: #000; display: block; margin-top: 10px; touch-action: none; cursor: grab; }
-  .paginas { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
-  .pag { background: #0f1115; border: 2px solid #333; border-radius: 10px; padding: 6px; text-align: center; font-size: .85em; width: calc(20% - 7px); min-width: 110px; }
-  .pag.sel { border-color: #22c55e; }
-  .pag canvas { width: 100%; border-radius: 6px; background: #000; display: block; margin-bottom: 4px; }
+
+  #enquadro { width: 100%; border-radius: 16px; background: #000; display: block; margin-top: 12px; touch-action: none; cursor: grab; box-shadow: 0 6px 22px rgba(0,0,0,.35); }
+  .paginas { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+  .pag {
+    background: var(--campo); border: 2px solid transparent; border-radius: 16px; padding: 7px; text-align: center; font-size: .85em;
+    width: calc(20% - 8px); min-width: 110px; transition: border-color .2s ease, transform .15s ease;
+  }
+  .pag.sel { border-color: var(--verde); }
+  .pag:active { transform: scale(.97); }
+  .pag canvas { width: 100%; border-radius: 10px; background: #000; display: block; margin-bottom: 6px; }
   .pag label { display: flex; gap: 6px; align-items: center; justify-content: center; margin: 0; font-weight: 500; cursor: pointer; }
-  .pag input { width: auto; }
+  .pag input { width: auto; accent-color: var(--verde); }
+
   .bar-topo { display: flex; justify-content: space-between; align-items: baseline; }
-  .bar-nome { font-weight: 700; color: #22c55e; }
-  .bar-rotulos { display: flex; justify-content: space-between; font-size: .8em; color: #9aa0a6; margin-top: 2px; }
-  #progBox { background: #0f1115; border: 2px solid #3b82f6; border-radius: 10px; padding: 12px; margin-top: 12px; }
-  #progBox progress { width: 100%; height: 18px; }
-  #progPct { font-size: 2em; font-weight: 800; color: #3b82f6; margin: 0 0 6px; }
-  #progTxt { margin: 8px 0 0; font-size: .95em; }
-  a.dl { display: block; margin-top: 10px; padding: 12px 16px; background: #22c55e; color: #fff; border-radius: 10px; text-decoration: none; text-align: center; font-weight: 600; }
-  #info, #status, #aviso, #estimativa, #dica, .nota { color: #9aa0a6; font-size: .92em; }
-  #aviso { color: #fbbf24; }
+  .bar-nome { font-weight: 700; color: var(--verde); }
+  .bar-rotulos { display: flex; justify-content: space-between; font-size: .8em; color: var(--texto2); margin-top: 2px; }
+
+  #progBox { background: var(--campo); border: 1px solid var(--campo-borda); border-radius: 18px; padding: 14px; margin-top: 14px; }
+  #progBox progress { width: 100%; height: 12px; border-radius: 999px; overflow: hidden; appearance: none; -webkit-appearance: none; border: 0; background: var(--campo-borda); }
+  #progBox progress::-webkit-progress-bar { background: var(--campo-borda); border-radius: 999px; }
+  #progBox progress::-webkit-progress-value { background: linear-gradient(90deg, var(--azul), #64d2ff); border-radius: 999px; transition: width .3s ease; }
+  #progBox progress::-moz-progress-bar { background: linear-gradient(90deg, var(--azul), #64d2ff); border-radius: 999px; }
+  #progPct { font-size: 2.2em; font-weight: 800; letter-spacing: -0.02em; color: var(--azul); margin: 0 0 8px; }
+  #progTxt { margin: 10px 0 0; font-size: .95em; }
+  a.dl {
+    display: block; margin-top: 12px; padding: 14px 16px; color: #fff; border-radius: 16px; text-decoration: none; text-align: center; font-weight: 600;
+    background: linear-gradient(180deg, var(--verde), #1fae45);
+    box-shadow: 0 6px 18px rgba(48,209,88,.30), inset 0 1px 0 rgba(255,255,255,.25);
+    transition: transform .15s ease; animation: entra .4s ease both;
+  }
+  a.dl:active { transform: scale(.97); }
+  #info, #status, #aviso, #estimativa, #dica, .nota { color: var(--texto2); font-size: .92em; }
+  #aviso { color: var(--amarelo); }
 </style>
 </head>
 <body>
-<h1>Split Video</h1>
-<p class="sub">Cortar vídeos em formato carrossel, páginas de 1080 px.</p>
+<div class="topo">
+  <div>
+    <h1>Split Video</h1>
+    <p class="sub">Cortar vídeos em formato carrossel, páginas de 1080 px.</p>
+  </div>
+  <button id="tema" type="button" aria-label="Alternar tema claro ou escuro">🌙</button>
+</div>
 
 <div class="card">
-  <label for="arquivo">1. Escolha o vídeo</label>
+  <label for="arquivo" style="margin-top:0">1. Escolha o vídeo</label>
   <input type="file" id="arquivo" accept="video/*">
   <p id="info"></p>
   <video id="prev" muted playsinline webkit-playsinline preload="auto" style="position:absolute;width:2px;height:2px;opacity:0.01;pointer-events:none;left:0;top:0"></video>
@@ -54,7 +159,7 @@
 </div>
 
 <div class="card">
-  <label for="n">2. Quantas páginas? <span id="nTxt">3</span></label>
+  <label for="n" style="margin-top:0">2. Quantas páginas? <span id="nTxt">3</span></label>
   <input type="range" id="n" min="1" max="10" value="3" step="1">
 
   <label for="modo">3. Proporção de cada página (largura sempre 1080)</label>
@@ -110,6 +215,20 @@ let urlOrigem = null, nomeBase = 'video', W = 0, H = 0, dur = 0;
 let marcadas = new Set(), ultimoN = 0, bloqueioQual = false, gravando = false;
 let offX = 0, offY = 0;
 let trava = null, inicioGeral = 0, fila = [];
+
+// ---------- Tema claro / escuro (só visual, escolha manual) ----------
+(function () {
+  const raiz = document.documentElement, botao = document.getElementById('tema');
+  function aplicar(t) { raiz.setAttribute('data-tema', t); botao.textContent = t === 'escuro' ? '🌙' : '☀️'; }
+  let salvo = null;
+  try { salvo = localStorage.getItem('split-tema'); } catch (e) {}
+  aplicar(salvo === 'claro' ? 'claro' : 'escuro');
+  botao.addEventListener('click', () => {
+    const novo = raiz.getAttribute('data-tema') === 'escuro' ? 'claro' : 'escuro';
+    aplicar(novo);
+    try { localStorage.setItem('split-tema', novo); } catch (e) {}
+  });
+})();
 
 function par(x) { return Math.max(2, Math.floor(x / 2) * 2); }
 
@@ -241,7 +360,6 @@ function mostrarQuandoPronto() {
   prev.addEventListener('loadeddata', tentar, { once: true });
   prev.addEventListener('canplay', tentar, { once: true });
   prev.addEventListener('seeked', tentar, { once: true });
-  // plano B: tenta de novo algumas vezes
   let t = 0;
   const iv = setInterval(() => { if (tentar() || ++t > 20) clearInterval(iv); }, 300);
 }
@@ -399,7 +517,8 @@ go.addEventListener('click', async () => {
   fila = Array.from(marcadas).sort((a, b) => a - b);
   if (!fila.length) { status.textContent = 'Marque pelo menos uma página.'; return; }
   prev.pause(); $('play').textContent = 'Tocar prévia';
-  gravando = true; go.disabled = true; go.classList.add('ocupado'); $('spin').hidden = false;
+  gravando = true; document.body.classList.add('gravando');
+  go.disabled = true; go.classList.add('ocupado'); $('spin').hidden = false;
   saida.innerHTML = '';
   $('progBox').hidden = false; prog.value = 0; $('progPct').textContent = '0%';
   $('progBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -418,7 +537,8 @@ go.addEventListener('click', async () => {
     status.textContent = 'Deu erro: ' + err.message;
   }
   soltarTela();
-  prev.muted = true; gravando = false; go.classList.remove('ocupado'); $('spin').hidden = true;
+  prev.muted = true; gravando = false; document.body.classList.remove('gravando');
+  go.classList.remove('ocupado'); $('spin').hidden = true;
   $('btnTxt').textContent = 'Cortar e gerar vídeos';
   if (deuCerto) {
     prog.value = 1; $('progPct').textContent = '100%';
