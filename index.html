@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cortador de vídeo</title>
+<title>Split Video</title>
 <style>
   * { box-sizing: border-box; }
   body { font-family: system-ui, sans-serif; max-width: 760px; margin: 0 auto; padding: 20px 16px 60px; background: #0f1115; color: #e8e8e8; }
@@ -15,7 +15,10 @@
   input[type=range] { width: 100%; }
   button { padding: 12px 18px; border: 0; border-radius: 10px; background: #3b82f6; color: #fff; font-size: 1em; cursor: pointer; width: 100%; margin-top: 12px; }
   button:disabled { background: #444; cursor: default; }
+  button.ocupado:disabled { background: #2563eb; }
   .mini { background: #2a2f39; width: auto; padding: 6px 12px; margin: 6px 6px 0 0; font-size: .85em; }
+  .spin { display: inline-block; width: 14px; height: 14px; border: 2px solid #fff; border-top-color: transparent; border-radius: 50%; animation: gira .8s linear infinite; margin-right: 8px; vertical-align: -2px; }
+  @keyframes gira { to { transform: rotate(360deg); } }
   #enquadro { width: 100%; border-radius: 8px; background: #000; display: block; margin-top: 10px; touch-action: none; cursor: grab; }
   .paginas { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
   .pag { background: #0f1115; border: 2px solid #333; border-radius: 10px; padding: 6px; text-align: center; font-size: .85em; width: calc(20% - 7px); min-width: 110px; }
@@ -26,21 +29,24 @@
   .bar-topo { display: flex; justify-content: space-between; align-items: baseline; }
   .bar-nome { font-weight: 700; color: #22c55e; }
   .bar-rotulos { display: flex; justify-content: space-between; font-size: .8em; color: #9aa0a6; margin-top: 2px; }
-  progress { width: 100%; height: 14px; }
+  #progBox { background: #0f1115; border: 2px solid #3b82f6; border-radius: 10px; padding: 12px; margin-top: 12px; }
+  #progBox progress { width: 100%; height: 18px; }
+  #progPct { font-size: 2em; font-weight: 800; color: #3b82f6; margin: 0 0 6px; }
+  #progTxt { margin: 8px 0 0; font-size: .95em; }
   a.dl { display: block; margin-top: 10px; padding: 12px 16px; background: #22c55e; color: #fff; border-radius: 10px; text-decoration: none; text-align: center; font-weight: 600; }
-  #info, #status, #aviso, #estimativa, #dica { color: #9aa0a6; font-size: .92em; }
+  #info, #status, #aviso, #estimativa, #dica, .nota { color: #9aa0a6; font-size: .92em; }
   #aviso { color: #fbbf24; }
 </style>
 </head>
 <body>
-<h1>Cortador de vídeo</h1>
-<p class="sub">O cortador tem páginas fixas de 1080 px de largura e o vídeo se ajusta a ele, no estilo Grid Post. Tudo roda no seu aparelho, nada é enviado.</p>
+<h1>Split Video</h1>
+<p class="sub">Cortar vídeos em formato carrossel, páginas de 1080 px.</p>
 
 <div class="card">
   <label for="arquivo">1. Escolha o vídeo</label>
   <input type="file" id="arquivo" accept="video/*">
   <p id="info"></p>
-  <video id="prev" muted playsinline preload="auto" style="display:none"></video>
+  <video id="prev" muted playsinline webkit-playsinline preload="auto" style="position:absolute;width:2px;height:2px;opacity:0.01;pointer-events:none;left:0;top:0"></video>
   <canvas id="enquadro" hidden></canvas>
   <p id="dica" hidden>Arraste o vídeo para mexer na posição. As linhas amarelas são os cortes entre as páginas. A área fora do vídeo fica preta.</p>
   <button class="mini" id="play" type="button" hidden>Tocar prévia</button>
@@ -82,8 +88,14 @@
   <input type="number" id="mbps" min="2" max="200" step="1">
   <p id="estimativa"></p>
 
-  <button id="go" disabled>Cortar e gerar vídeos</button>
-  <progress id="prog" value="0" max="1" hidden></progress>
+  <button id="go" disabled><span class="spin" id="spin" hidden></span><span id="btnTxt">Cortar e gerar vídeos</span></button>
+  <p class="nota">Isso não usa internet nem dados móveis: o vídeo é processado no seu aparelho, e cada página leva o tempo da duração do vídeo. Mantenha a tela ligada e esta aba aberta.</p>
+
+  <div id="progBox" hidden>
+    <p id="progPct">0%</p>
+    <progress id="prog" value="0" max="1"></progress>
+    <p id="progTxt"></p>
+  </div>
   <p id="status"></p>
   <div id="saida"></div>
 </div>
@@ -96,8 +108,8 @@ const ectx = enq.getContext('2d');
 const PAGINA = 1080;
 let urlOrigem = null, nomeBase = 'video', W = 0, H = 0, dur = 0;
 let marcadas = new Set(), ultimoN = 0, bloqueioQual = false, gravando = false;
-// Posição do vídeo dentro do cortador, em pixels do cortador: (offX, offY) é o canto superior esquerdo.
 let offX = 0, offY = 0;
+let trava = null, inicioGeral = 0, fila = [];
 
 function par(x) { return Math.max(2, Math.floor(x / 2) * 2); }
 
@@ -110,7 +122,7 @@ function atualizarEstimativa() {
   const m = Number($('mbps').value), qtd = marcadas.size;
   if (!dur || !qtd) { $('estimativa').textContent = ''; return; }
   const mb = m * dur / 8;
-  $('estimativa').textContent = `Estimativa: cerca de ${mb.toFixed(0)} MB por página, ${(mb * qtd).toFixed(0)} MB no total.`;
+  $('estimativa').textContent = `Estimativa: cerca de ${mb.toFixed(0)} MB por página, ${(mb * qtd).toFixed(0)} MB no total. Tempo de gravação: cerca de ${formatarTempo(dur * qtd)}.`;
 }
 $('qual').addEventListener('input', () => {
   if (bloqueioQual) return;
@@ -129,23 +141,26 @@ $('mbps').addEventListener('input', () => {
 });
 $('qual').value = 0; $('mbps').value = barraParaMbps(0);
 
+function formatarTempo(s) {
+  s = Math.max(0, Math.round(s));
+  if (s < 60) return s + ' s';
+  const m = Math.floor(s / 60), r = s % 60;
+  return m + ' min ' + (r < 10 ? '0' : '') + r + ' s';
+}
+
 // ---------- Geometria do cortador ----------
-// O cortador tem n páginas de 1080 px de largura e altura fixa pela proporção.
 function cortador() {
   const n = Number($('n').value);
   const [a, b] = $('modo').value.split(':').map(Number);
   return { n, w: n * PAGINA, h: par(PAGINA * b / a) };
 }
-// Escala do vídeo dentro do cortador: o zoom 100% faz o vídeo cobrir toda a altura do cortador (sem esticar).
 function escalaVideo() {
   const c = cortador();
-  const base = c.h / H;           // encaixa a altura do vídeo na altura do cortador
-  return base * Number($('zoom').value) / 100;
+  return (c.h / H) * Number($('zoom').value) / 100;
 }
 function limitarPosicao() {
   const c = cortador(), s = escalaVideo();
   const vw = W * s, vh = H * s;
-  // se o vídeo é maior que o cortador, não deixa aparecer vazio; se é menor, deixa livre dentro do cortador
   if (vw >= c.w) offX = Math.min(0, Math.max(c.w - vw, offX)); else offX = Math.min(c.w - vw, Math.max(0, offX));
   if (vh >= c.h) offY = Math.min(0, Math.max(c.h - vh, offY)); else offY = Math.min(c.h - vh, Math.max(0, offY));
 }
@@ -154,15 +169,13 @@ function centralizar() {
   offX = (c.w - W * s) / 2; offY = (c.h - H * s) / 2;
   limitarPosicao();
 }
-
-// Desenha uma região do cortador (x, y, w, h em px do cortador) num contexto qualquer.
 function desenharRegiao(ctx, x, y, w, h, destW, destH) {
   const s = escalaVideo();
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, destW, destH);
+  if (prev.readyState < 2) return; // ainda sem quadro disponível
   const k = destW / w;
-  ctx.drawImage(prev, 0, 0, W, H, (offX - x) * k, (offY - y) * k, W * s * k, H * s * k);
+  try { ctx.drawImage(prev, 0, 0, W, H, (offX - x) * k, (offY - y) * k, W * s * k, H * s * k); } catch (e) {}
 }
-
 function avisos() {
   const c = cortador(), s = escalaVideo();
   const vw = W * s, vh = H * s;
@@ -175,12 +188,11 @@ function avisos() {
 }
 
 // ---------- Interface ----------
-let temposDePrevia = false;
 function redesenhar() {
   if (!W) return;
   const c = cortador();
-  enq.width = c.w; enq.height = c.h;
-  // o canvas é exibido reduzido pelo CSS; a resolução interna segue o cortador
+  if (enq.width !== c.w) enq.width = c.w;
+  if (enq.height !== c.h) enq.height = c.h;
   desenharRegiao(ectx, 0, 0, c.w, c.h, c.w, c.h);
   ectx.strokeStyle = '#facc15'; ectx.lineWidth = Math.max(3, c.w / 400); ectx.setLineDash([c.w / 120, c.w / 160]);
   for (let i = 0; i <= c.n; i++) { ectx.beginPath(); ectx.moveTo(i * PAGINA, 0); ectx.lineTo(i * PAGINA, c.h); ectx.stroke(); }
@@ -207,7 +219,7 @@ function montarPaginas() {
   }
 }
 function atualizarTudo(recentralizar) {
-  if (!W) return;
+  if (!W || gravando) return;
   const c = cortador();
   $('nTxt').textContent = c.n;
   if (c.n !== ultimoN) { marcadas = new Set(Array.from({ length: c.n }, (_, i) => i + 1)); ultimoN = c.n; recentralizar = true; }
@@ -219,32 +231,48 @@ function atualizarTudo(recentralizar) {
   go.disabled = false; atualizarEstimativa();
 }
 
+// Mostra a prévia assim que existir um quadro desenhável.
+function mostrarQuandoPronto() {
+  const tentar = () => {
+    if (prev.readyState >= 2) { atualizarTudo(false); return true; }
+    return false;
+  };
+  if (tentar()) return;
+  prev.addEventListener('loadeddata', tentar, { once: true });
+  prev.addEventListener('canplay', tentar, { once: true });
+  prev.addEventListener('seeked', tentar, { once: true });
+  // plano B: tenta de novo algumas vezes
+  let t = 0;
+  const iv = setInterval(() => { if (tentar() || ++t > 20) clearInterval(iv); }, 300);
+}
+
 $('arquivo').addEventListener('change', e => {
   const f = e.target.files[0];
   if (!f) return;
   nomeBase = f.name.replace(/\.[^.]+$/, '');
   if (urlOrigem) URL.revokeObjectURL(urlOrigem);
   urlOrigem = URL.createObjectURL(f);
-  saida.innerHTML = ''; ultimoN = 0;
+  saida.innerHTML = ''; ultimoN = 0; W = 0; $('progBox').hidden = true; status.textContent = '';
   prev.src = urlOrigem;
+  prev.load();
   prev.onloadedmetadata = () => {
     W = prev.videoWidth; H = prev.videoHeight; dur = prev.duration;
-    // sugere a quantidade de páginas que cabe na largura do vídeo, considerando a proporção escolhida
     const c0 = cortador();
     const larguraEscalada = W * (c0.h / H);
     $('n').value = Math.max(1, Math.min(10, Math.round(larguraEscalada / PAGINA)));
     $('zoom').value = 100;
     enq.hidden = false; $('dica').hidden = false; $('play').hidden = false; $('centro').hidden = false;
-    prev.currentTime = Math.min(1, dur / 2);
+    info.textContent = 'Carregando a prévia...';
+    try { prev.currentTime = Math.min(1, dur / 2); } catch (e) {}
+    mostrarQuandoPronto();
   };
-  prev.onseeked = () => atualizarTudo(false);
 });
+prev.addEventListener('seeked', () => { if (W && !gravando && prev.paused) atualizarTudo(false); });
 ['n', 'modo', 'zoom'].forEach(id => $(id).addEventListener('input', () => atualizarTudo(id !== 'zoom')));
 $('centro').addEventListener('click', () => atualizarTudo(true));
 $('todas').addEventListener('click', () => { marcadas = new Set(Array.from({ length: Number($('n').value) }, (_, i) => i + 1)); atualizarTudo(false); });
 $('nenhuma').addEventListener('click', () => { marcadas = new Set(); atualizarTudo(false); });
 
-// Prévia tocando
 $('play').addEventListener('click', () => {
   if (gravando) return;
   if (prev.paused) {
@@ -254,10 +282,9 @@ $('play').addEventListener('click', () => {
   } else { prev.pause(); $('play').textContent = 'Tocar prévia'; atualizarTudo(false); }
 });
 
-// Arrastar o vídeo dentro do cortador
 let arrastando = false, ultimoPonto = null;
 function ponto(e) { const r = enq.getBoundingClientRect(); return { x: (e.clientX - r.left) * (enq.width / r.width), y: (e.clientY - r.top) * (enq.height / r.height) }; }
-enq.addEventListener('pointerdown', e => { arrastando = true; ultimoPonto = ponto(e); enq.setPointerCapture(e.pointerId); enq.style.cursor = 'grabbing'; });
+enq.addEventListener('pointerdown', e => { if (gravando) return; arrastando = true; ultimoPonto = ponto(e); enq.setPointerCapture(e.pointerId); enq.style.cursor = 'grabbing'; });
 enq.addEventListener('pointermove', e => {
   if (!arrastando) return;
   const p = ponto(e);
@@ -268,6 +295,30 @@ const fimArrasto = () => { if (!arrastando) return; arrastando = false; enq.styl
 enq.addEventListener('pointerup', fimArrasto);
 enq.addEventListener('pointercancel', fimArrasto);
 
+// ---------- Progresso, tela ligada ----------
+async function travarTela() {
+  try { if ('wakeLock' in navigator) trava = await navigator.wakeLock.request('screen'); } catch (e) {}
+}
+function soltarTela() { try { if (trava) trava.release(); } catch (e) {} trava = null; }
+document.addEventListener('visibilitychange', () => {
+  if (gravando && !document.hidden) {
+    travarTela();
+    if (prev.paused && !prev.ended) prev.play().catch(() => {});
+  }
+});
+
+function atualizarProgresso(k, frac, total) {
+  const geral = Math.min(1, (k + frac) / total);
+  const pct = Math.floor(geral * 100);
+  prog.value = geral;
+  $('progPct').textContent = pct + '%';
+  $('btnTxt').textContent = `Gravando... ${pct}%`;
+  const decorrido = (performance.now() - inicioGeral) / 1000;
+  let resta = '';
+  if (geral > 0.02) resta = ` Faltam cerca de ${formatarTempo(decorrido / geral - decorrido)}.`;
+  $('progTxt').textContent = `Página ${fila[k]} (${k + 1} de ${total}): ${Math.floor(frac * 100)}% pronta.${resta}`;
+}
+
 // ---------- Gravação ----------
 function escolherFormato() {
   const opcoes = [
@@ -277,7 +328,7 @@ function escolherFormato() {
   return opcoes.find(t => MediaRecorder.isTypeSupported(t)) || '';
 }
 
-async function gravarPagina(i, bitrate, progBase, progPeso) {
+async function gravarPagina(i, bitrate, k, total) {
   const c = cortador();
   const canvas = document.createElement('canvas');
   canvas.width = PAGINA; canvas.height = c.h;
@@ -295,28 +346,44 @@ async function gravarPagina(i, bitrate, progBase, progPeso) {
   rec.ondataavailable = ev => { if (ev.data.size) pedacos.push(ev.data); };
   const terminou = new Promise(res => rec.onstop = res);
 
-  prev.muted = false; prev.volume = 0.0001;
-  prev.currentTime = 0;
-  await new Promise(res => { prev.onseeked = res; });
-  prev.onseeked = null;
-  rec.start(1000);
-  await prev.play();
+  const msgNormal = `Gravando página ${i}... mantenha esta aba aberta e a tela ligada.`;
+  status.textContent = msgNormal;
+  let ultimoT = -1, ultimoMov = performance.now();
+  const relogio = setInterval(() => {
+    const t = prev.currentTime;
+    if (t !== ultimoT) { ultimoT = t; ultimoMov = performance.now(); status.textContent = msgNormal; }
+    else if (!prev.ended && performance.now() - ultimoMov > 8000) {
+      status.textContent = 'O vídeo parece parado. Mantenha a tela ligada e esta aba aberta e visível.';
+      if (prev.paused) prev.play().catch(() => {});
+    }
+    atualizarProgresso(k, Math.min(1, t / prev.duration), total);
+  }, 400);
 
-  let ativo = true;
-  const desenhar = () => {
-    if (!ativo) return;
-    desenharRegiao(ctx, (i - 1) * PAGINA, 0, PAGINA, c.h, PAGINA, c.h);
-    prog.value = progBase + (prev.currentTime / prev.duration) * progPeso;
-    if (prev.requestVideoFrameCallback) prev.requestVideoFrameCallback(desenhar);
-    else requestAnimationFrame(desenhar);
-  };
-  desenhar();
+  try {
+    prev.muted = false; prev.volume = 0.0001;
+    prev.currentTime = 0;
+    await new Promise(res => { prev.onseeked = res; });
+    prev.onseeked = null;
+    rec.start(1000);
+    await prev.play();
 
-  await new Promise(res => { prev.onended = res; });
-  ativo = false;
-  await new Promise(res => setTimeout(res, 300));
-  rec.stop();
-  await terminou;
+    let ativo = true;
+    const desenhar = () => {
+      if (!ativo) return;
+      desenharRegiao(ctx, (i - 1) * PAGINA, 0, PAGINA, c.h, PAGINA, c.h);
+      if (prev.requestVideoFrameCallback) prev.requestVideoFrameCallback(desenhar);
+      else requestAnimationFrame(desenhar);
+    };
+    desenhar();
+
+    await new Promise(res => { prev.onended = res; });
+    ativo = false;
+    await new Promise(res => setTimeout(res, 300));
+    rec.stop();
+    await terminou;
+  } finally {
+    clearInterval(relogio);
+  }
 
   const ext = mime.includes('mp4') ? 'mp4' : 'webm';
   const blob = new Blob(pedacos, { type: mime || 'video/webm' });
@@ -329,23 +396,37 @@ async function gravarPagina(i, bitrate, progBase, progPeso) {
 }
 
 go.addEventListener('click', async () => {
-  const escolhidas = Array.from(marcadas).sort((a, b) => a - b);
-  if (!escolhidas.length) { status.textContent = 'Marque pelo menos uma página.'; return; }
+  fila = Array.from(marcadas).sort((a, b) => a - b);
+  if (!fila.length) { status.textContent = 'Marque pelo menos uma página.'; return; }
   prev.pause(); $('play').textContent = 'Tocar prévia';
-  gravando = true; go.disabled = true; saida.innerHTML = '';
-  prog.hidden = false; prog.value = 0;
+  gravando = true; go.disabled = true; go.classList.add('ocupado'); $('spin').hidden = false;
+  saida.innerHTML = '';
+  $('progBox').hidden = false; prog.value = 0; $('progPct').textContent = '0%';
+  $('progBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  await travarTela();
+  inicioGeral = performance.now();
   const bitrate = Number($('mbps').value) * 1000000;
+  const total = fila.length;
+  let deuCerto = false;
   try {
-    for (let k = 0; k < escolhidas.length; k++) {
-      status.textContent = `Gravando página ${escolhidas[k]} (${k + 1} de ${escolhidas.length})... mantenha esta aba aberta.`;
-      await gravarPagina(escolhidas[k], bitrate, k / escolhidas.length, 1 / escolhidas.length);
+    for (let k = 0; k < total; k++) {
+      atualizarProgresso(k, 0, total);
+      await gravarPagina(fila[k], bitrate, k, total);
     }
-    status.textContent = 'Pronto! Baixe os arquivos acima.';
+    deuCerto = true;
   } catch (err) {
     status.textContent = 'Deu erro: ' + err.message;
   }
-  prev.muted = true; prog.hidden = true; gravando = false; go.disabled = false;
-  prev.currentTime = Math.min(1, dur / 2);
+  soltarTela();
+  prev.muted = true; gravando = false; go.classList.remove('ocupado'); $('spin').hidden = true;
+  $('btnTxt').textContent = 'Cortar e gerar vídeos';
+  if (deuCerto) {
+    prog.value = 1; $('progPct').textContent = '100%';
+    $('progTxt').textContent = 'Concluído! Os botões verdes de download estão logo abaixo.';
+    status.textContent = 'Pronto! Toque em cada botão verde para baixar.';
+  }
+  try { prev.currentTime = Math.min(1, dur / 2); } catch (e) {}
+  go.disabled = false;
 });
 </script>
 </body>
